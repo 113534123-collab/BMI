@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMI 健康計算器 - 雲端同步版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #000000 0%, #1a1a2e 25%, #16213e 50%, #1a1a2e 75%, #000000 100%);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            color: #e2e8f0;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
+        }
+
+        .result-scale {
+            height: 10px;
+            border-radius: 5px;
+            background: linear-gradient(to right, #60a5fa 0%, #34d399 25%, #fbbf24 50%, #f87171 75%, #ef4444 100%);
+        }
+
+        .indicator {
+            width: 6px;
+            height: 18px;
+            background-color: #ffffff;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+            position: absolute;
+            top: -4px;
+            transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            border-radius: 2px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+        }
+
+        input {
+            background: rgba(0, 0, 0, 0.3) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            color: white !important;
+        }
+
+        .neon-text {
+            text-shadow: 0 0 10px rgba(96, 165, 250, 0.5);
+        }
+
+        .loading-spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 3px solid #60a5fa;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start p-4 py-8">
+
+    <!-- Toast 通知 -->
+    <div id="toast-notification" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 transform -translate-y-32 transition-transform duration-500 w-full max-w-sm px-4">
+        <div class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-xl shadow-2xl flex items-center gap-3 border border-indigo-400">
+            <div id="toast-icon-container" class="bg-white/20 p-2 rounded-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <div>
+                <p class="font-bold" id="toast-title">提示</p>
+                <p class="text-xs opacity-90" id="toast-message">訊息內容</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 用戶登入資訊列 -->
+    <div class="w-full max-w-md mb-6 flex justify-between items-center px-2">
+        <div id="user-info" class="flex items-center gap-3 hidden">
+            <img id="user-photo" src="" class="w-10 h-10 rounded-full border border-white/20" alt="avatar">
+            <div>
+                <p id="user-name" class="text-sm font-bold text-white leading-none"></p>
+                <p class="text-[10px] text-gray-400">雲端同步中</p>
+            </div>
+        </div>
+        <button id="auth-btn" class="text-sm px-4 py-2 rounded-full glass-card hover:bg-white/10 transition-all text-white flex items-center gap-2">
+            <span>正在載入...</span>
+        </button>
+    </div>
+
+    <!-- 主計算器卡片 -->
+    <div class="glass-card p-8 rounded-3xl max-w-md w-full mb-6 relative overflow-hidden">
+        <h1 class="text-3xl font-bold text-white mb-6 text-center neon-text tracking-tight">BMI 健康雲端計算</h1>
+        
+        <div class="space-y-4 relative z-10">
+            <div>
+                <label class="block text-sm font-medium text-gray-400 mb-1 ml-1">身高 (cm)</label>
+                <input type="number" id="height" placeholder="例如: 175" class="w-full px-4 py-3 rounded-xl outline-none transition-all">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-400 mb-1 ml-1">體重 (kg)</label>
+                <input type="number" id="weight" placeholder="例如: 70" class="w-full px-4 py-3 rounded-xl outline-none transition-all">
+            </div>
+            <button onclick="calculateBMI()" id="calc-btn" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-95 transition-all mt-4 flex justify-center items-center">
+                計算並儲存至雲端
+            </button>
+        </div>
+
+        <div id="alert-box" class="mt-4 p-3 rounded-xl flex items-center gap-3 hidden border">
+            <span id="alert-icon" class="text-xl"></span>
+            <p id="alert-text" class="text-sm font-bold"></p>
+        </div>
+
+        <div id="result-container" class="mt-8 pt-6 border-t border-white/10 hidden">
+            <div class="text-center">
+                <span class="text-gray-400 text-xs uppercase tracking-widest font-medium">您的 BMI 指數</span>
+                <div id="bmi-value" class="text-6xl font-extrabold text-white my-2 neon-text">22.5</div>
+                <div id="bmi-status" class="text-xl font-bold mb-4">體重正常</div>
+            </div>
+            <div class="relative mt-6 mb-2">
+                <div class="result-scale"></div>
+                <div id="indicator" class="indicator" style="left: 0%"></div>
+            </div>
+            <div class="flex justify-between text-[10px] text-gray-500 mb-6 font-bold px-1">
+                <span>過輕</span><span>正常</span><span>過重</span><span>肥胖</span><span>重度</span>
+            </div>
+            <div id="suggestion-box" class="bg-white/5 border border-white/10 p-4 rounded-2xl text-sm text-gray-300"></div>
+        </div>
+    </div>
+
+    <!-- 歷史紀錄 -->
+    <div class="glass-card p-6 rounded-3xl max-w-md w-full">
+        <div class="flex justify-between items-center mb-6">
+            <div class="flex items-center gap-2">
+                <h2 class="text-xl font-bold text-white">歷史紀錄</h2>
+                <span id="record-count" class="bg-white/10 text-gray-300 text-[10px] px-2 py-0.5 rounded-full border border-white/5">0 筆</span>
+            </div>
+            <button onclick="clearAllHistory()" class="text-xs text-red-400 hover:text-red-300 font-medium">清空雲端</button>
+        </div>
+
+        <div id="history-list" class="space-y-3 max-h-72 overflow-y-auto custom-scrollbar pr-1">
+            <div id="loading-history" class="flex justify-center py-8">
+                <div class="loading-spinner"></div>
+            </div>
+            <p id="empty-history" class="text-center text-gray-500 py-8 text-sm hidden">尚無紀錄，開始計算吧！</p>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { 
+            getAuth, 
+            signInWithPopup, 
+            GoogleAuthProvider, 
+            onAuthStateChanged, 
+            signOut 
+        } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+        import { 
+            getFirestore, 
+            collection, 
+            addDoc, 
+            query, 
+            onSnapshot, 
+            doc, 
+            deleteDoc, 
+            getDocs, 
+            timestamp,
+            serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDMzFliaOadxqPwnwsmlL55j9EBG9I9_Ug",
+            authDomain: "bmi123-6c0ee.firebaseapp.com",
+            projectId: "bmi123-6c0ee",
+            storageBucket: "bmi123-6c0ee.firebasestorage.app",
+            messagingSenderId: "190610788290",
+            appId: "1:190610788290:web:91fe6b0a47f6bd35abd05b"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+        const appId = "bmi-tracker-pro"; // 根據規則定義的 appId
+
+        let currentUser = null;
+        let unsubscribeHistory = null;
+
+        // UI 元素
+        const authBtn = document.getElementById('auth-btn');
+        const userInfo = document.getElementById('user-info');
+        const userName = document.getElementById('user-name');
+        const userPhoto = document.getElementById('user-photo');
+        const historyList = document.getElementById('history-list');
+        const recordCount = document.getElementById('record-count');
+
+        // 登入/登出邏輯
+        authBtn.addEventListener('click', async () => {
+            if (currentUser) {
+                if (confirm('確定要登出嗎？')) await signOut(auth);
+            } else {
+                try {
+                    await signInWithPopup(auth, provider);
+                } catch (error) {
+                    showToast('登入失敗', error.message, 'error');
+                }
+            }
+        });
+
+        // 監控登入狀態
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                authBtn.innerHTML = '<span>登出</span>';
+                userInfo.classList.remove('hidden');
+                userName.innerText = user.displayName;
+                userPhoto.src = user.photoURL;
+                initHistorySubscription(user.uid);
+            } else {
+                authBtn.innerHTML = '<span>Google 登入</span>';
+                userInfo.classList.add('hidden');
+                renderHistory([]); // 清空列表
+                if (unsubscribeHistory) unsubscribeHistory();
+            }
+        });
+
+        // 初始化 Firestore 實時監聽 (符合 Rule 1 路径)
+        function initHistorySubscription(userId) {
+            document.getElementById('loading-history').classList.remove('hidden');
+            
+            // 使用 Rule 1 的路徑架構
+            const colRef = collection(db, 'artifacts', appId, 'users', userId, 'records');
+            
+            // 監聽數據 (Rule 2: 簡單查詢，不使用 orderBy 以免需要索引)
+            unsubscribeHistory = onSnapshot(colRef, (snapshot) => {
+                let records = [];
+                snapshot.forEach(doc => {
+                    records.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // 在 JS 記憶體中排序 (Rule 2)
+                records.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+                
+                renderHistory(records);
+                
+                // 每 10 次提醒
+                if (records.length > 0 && records.length % 10 === 0) {
+                    showToast('成就達成', `您已累計紀錄了 ${records.length} 次數據！`, 'success');
+                }
+            }, (error) => {
+                console.error("Firestore Error:", error);
+                showToast('讀取失敗', '請確認資料庫 Rules 設定是否正確', 'error');
+            });
+        }
+
+        // 計算 BMI 並存檔
+        window.calculateBMI = async () => {
+            if (!currentUser) {
+                showToast('請先登入', '登入後即可將紀錄儲存至雲端', 'warning');
+                return;
+            }
+
+            const h = parseFloat(document.getElementById('height').value);
+            const w = parseFloat(document.getElementById('weight').value);
+
+            if (!h || !w || h <= 0 || w <= 0) {
+                document.getElementById('error-msg').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('error-msg').classList.add('hidden');
+
+            const bmi = (w / Math.pow(h / 100, 2)).toFixed(1);
+            let status = getStatus(bmi);
+            
+            updateUI(bmi, status);
+
+            try {
+                const colRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'records');
+                await addDoc(colRef, {
+                    bmi: parseFloat(bmi),
+                    status: status.text,
+                    height: h,
+                    weight: w,
+                    timestamp: serverTimestamp(),
+                    date: new Date().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                });
+            } catch (error) {
+                showToast('存檔失敗', error.message, 'error');
+            }
+        };
+
+        function getStatus(bmi) {
+            if (bmi < 18.5) return { text: "體重過輕", color: "text-blue-400", pos: (bmi/18.5)*20, suggest: "建議加強蛋白質攝取。" };
+            if (bmi < 24) return { text: "體重正常", color: "text-green-400", pos: 25+((bmi-18.5)/5.5)*20, suggest: "太棒了！請繼續保持。" };
+            if (bmi < 27) return { text: "過重", color: "text-yellow-400", pos: 50+((bmi-24)/3)*20, suggest: "建議增加運動量與健康飲食。" };
+            return { text: "肥胖", color: "text-red-500", pos: 85, suggest: "請諮詢專業醫師建議。" };
+        }
+
+        function updateUI(bmi, status) {
+            document.getElementById('bmi-value').innerText = bmi;
+            document.getElementById('bmi-status').innerText = status.text;
+            document.getElementById('bmi-status').className = `text-xl font-bold mb-4 ${status.color}`;
+            document.getElementById('suggestion-box').innerText = status.suggest;
+            document.getElementById('indicator').style.left = `${Math.min(status.pos, 98)}%`;
+            document.getElementById('result-container').classList.remove('hidden');
+            
+            const alertBox = document.getElementById('alert-box');
+            if (status.text !== "體重正常") {
+                alertBox.className = `mt-4 p-3 rounded-xl flex items-center gap-3 border ${status.color.replace('text', 'bg')}/10 ${status.color.replace('text', 'border')}/30 ${status.color}`;
+                document.getElementById('alert-text').innerText = `目前狀態：${status.text}，請注意健康！`;
+                document.getElementById('alert-icon').innerText = "⚠️";
+                alertBox.classList.remove('hidden');
+            } else {
+                alertBox.classList.add('hidden');
+            }
+        }
+
+        function renderHistory(records) {
+            document.getElementById('loading-history').classList.add('hidden');
+            recordCount.innerText = `${records.length} 筆`;
+            
+            const emptyHint = document.getElementById('empty-history');
+            if (records.length === 0) {
+                emptyHint.classList.remove('hidden');
+                // 清除現有列表內容
+                const existingItems = historyList.querySelectorAll('.history-item');
+                existingItems.forEach(el => el.remove());
+                return;
+            }
+            emptyHint.classList.add('hidden');
+
+            const html = records.map(item => `
+                <div class="history-item flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/5 hover:bg-white/10 transition-all">
+                    <div>
+                        <span class="text-[10px] text-gray-500 font-bold">${item.date || '處理中...'}</span>
+                        <div class="flex items-baseline gap-2">
+                            <span class="text-xl font-bold text-white">${item.bmi}</span>
+                            <span class="text-xs font-bold text-gray-400">${item.status}</span>
+                        </div>
+                    </div>
+                    <button onclick="window.deleteRecord('${item.id}')" class="p-2 text-gray-600 hover:text-red-400 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                </div>
+            `).join('');
+            
+            // 保留 loading 和 empty 元件，只更新列表內容
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = html;
+            const items = historyList.querySelectorAll('.history-item');
+            items.forEach(el => el.remove());
+            historyList.appendChild(tempDiv);
+        }
+
+        window.deleteRecord = async (docId) => {
+            if (!currentUser || !confirm('確定要刪除這筆雲端紀錄嗎？')) return;
+            try {
+                await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'records', docId));
+            } catch (error) {
+                showToast('刪除失敗', error.message, 'error');
+            }
+        };
+
+        window.clearAllHistory = async () => {
+            if (!currentUser || !confirm('確定要清空所有雲端紀錄嗎？此動作無法復原。')) return;
+            try {
+                const colRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'records');
+                const qSnap = await getDocs(colRef);
+                const deletePromises = qSnap.docs.map(d => deleteDoc(d.ref));
+                await Promise.all(deletePromises);
+                showToast('已清空', '所有雲端資料已刪除', 'success');
+            } catch (error) {
+                showToast('清空失敗', error.message, 'error');
+            }
+        };
+
+        function showToast(title, msg, type) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-message').innerText = msg;
+            toast.style.transform = 'translate(-50%, 120px)';
+            setTimeout(() => { toast.style.transform = 'translate(-50%, -120px)'; }, 4000);
+        }
+    </script>
+</body>
+</html>
